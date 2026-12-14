@@ -17,7 +17,10 @@ No Node, no Termux, no Gradle. Build tools are the plain Android ones
 
 ```sh
 cd mcp-app
-cp "$PREFIX/bin/cloudflared" assets/cloudflared   # once, if assets/ is empty
+# one-time: the two tunnel binaries are git-ignored (57 MB together)
+cp "$PREFIX/bin/cloudflared" assets/cloudflared   # or an arm64 Android build
+cp /path/to/ngrok            assets/ngrok         # https://ngrok.com/download, linux arm64
+chmod +x assets/cloudflared assets/ngrok
 ./build.sh
 adb install --no-incremental -r build/muse-mcp.apk
 ```
