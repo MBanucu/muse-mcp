@@ -225,7 +225,27 @@ public class MainActivity extends Activity {
 
         box.addView(label("MCP token"));
         tokenField = secretField();
-        box.addView(tokenField);
+        LinearLayout tokenRow = new LinearLayout(this);
+        tokenRow.setOrientation(LinearLayout.HORIZONTAL);
+        tokenRow.addView(tokenField, weight());
+        Button copyToken = button("Copy");
+        copyToken.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                String token = tokenField.getText().toString().trim();
+                if (token.isEmpty()) {
+                    toast("No token set");
+                    return;
+                }
+                ClipboardManager cm = (ClipboardManager) getSystemService(
+                        Context.CLIPBOARD_SERVICE);
+                cm.setPrimaryClip(ClipData.newPlainText("MCP token", token));
+                toast("MCP token copied");
+            }
+        });
+        tokenRow.addView(copyToken, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT));
+        box.addView(tokenRow);
 
         box.addView(label("Port"));
         portField = field(true);
@@ -249,8 +269,6 @@ public class MainActivity extends Activity {
         box.addView(tunnelTokenField);
 
         Button save = button("Save and restart");
-        LinearLayout.LayoutParams params = fullWidth();
-        params.topMargin = dp(16);
         save.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
                 saveFields();
@@ -258,9 +276,24 @@ public class MainActivity extends Activity {
                 selectTab(0);
             }
         });
-        box.addView(save, params);
 
-        return wrap(box);
+        // The form scrolls, the save button stays pinned at the bottom so it is
+        // always reachable without scrolling through the fields.
+        int pad = dp(16);
+        box.setPadding(pad, pad, pad, pad);
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(box);
+
+        LinearLayout page = new LinearLayout(this);
+        page.setOrientation(LinearLayout.VERTICAL);
+        page.addView(scroll, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+        params.setMargins(pad, dp(4), pad, pad);
+        page.addView(save, params);
+        return page;
     }
 
     private View buildLogPage() {

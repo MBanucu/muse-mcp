@@ -21,8 +21,9 @@ The app is three tabs so no page is crowded:
 
 - **Status** — whether the server is running, Gmail state, tunnel state, the
   public endpoint (`<url>/mcp`) with *Copy URL*, and Start/Stop.
-- **Setup** — import a setup file, MCP token, port, tunnel switch and the tunnel
-  fields, then *Save and restart*.
+- **Setup** — import a setup file, MCP token (with a *Copy* button), port, tunnel
+  switch and the tunnel fields. The form scrolls; *Save and restart* stays pinned
+  at the bottom.
 - **Log** — the service log, full height, with *Clear log*.
 
 ## Build and install
