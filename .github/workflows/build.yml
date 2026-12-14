@@ -1,0 +1,57 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Locate the Android command line tools
+        run: |
+          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          BUILD_TOOLS="$(ls -d "$SDK"/build-tools/* | sort -V | tail -1)"
+          PLATFORM="$(ls -d "$SDK"/platforms/android-* | sort -V | tail -1)"
+          for tool in aapt d8 zipalign apksigner; do
+            [ -x "$BUILD_TOOLS/$tool" ] || { echo "missing $tool in $BUILD_TOOLS" >&2; exit 1; }
+          done
+          echo "$BUILD_TOOLS" >> "$GITHUB_PATH"
+          echo "ANDROID_JAR=$PLATFORM/android.jar" >> "$GITHUB_ENV"
+          echo "using $BUILD_TOOLS with $PLATFORM"
+
+      - name: Fetch the ngrok binary for the APK
+        run: |
+          mkdir -p assets
+          curl -fsSL -o "$RUNNER_TEMP/ngrok.tgz" \
+            https://bin.equinox.io/c/bNyj1mQVY4c/ngrok-v3-stable-linux-arm64.tgz
+          tar -xzf "$RUNNER_TEMP/ngrok.tgz" -C assets ngrok
+          chmod +x assets/ngrok
+          file assets/ngrok
+
+      - name: Build
+        run: ./build.sh
+
+      - name: Inspect the APK
+        run: |
+          ls -la build/muse-mcp.apk
+          aapt dump badging build/muse-mcp.apk | grep -E "^(package|application-label|sdkVersion|targetSdkVersion)"
+          unzip -l build/muse-mcp.apk | grep -E "classes.dex|assets/ngrok" || true
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: muse-mcp-apk
+          path: build/muse-mcp.apk
+          if-no-files-found: error

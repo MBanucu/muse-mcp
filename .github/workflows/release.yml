@@ -1,0 +1,94 @@
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag to release, e.g. v1.0.0 (created if missing)"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Locate the Android command line tools
+        run: |
+          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          BUILD_TOOLS="$(ls -d "$SDK"/build-tools/* | sort -V | tail -1)"
+          PLATFORM="$(ls -d "$SDK"/platforms/android-* | sort -V | tail -1)"
+          for tool in aapt d8 zipalign apksigner; do
+            [ -x "$BUILD_TOOLS/$tool" ] || { echo "missing $tool in $BUILD_TOOLS" >&2; exit 1; }
+          done
+          echo "$BUILD_TOOLS" >> "$GITHUB_PATH"
+          echo "ANDROID_JAR=$PLATFORM/android.jar" >> "$GITHUB_ENV"
+
+      - name: Put the tag in the manifest
+        run: |
+          VERSION="${TAG#v}"
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          sed -i -E "s/android:versionName=\"[^\"]*\"/android:versionName=\"$VERSION\"/" AndroidManifest.xml
+          grep -o 'android:versionName="[^"]*"' AndroidManifest.xml
+
+      - name: Fetch the ngrok binary for the APK
+        run: |
+          mkdir -p assets
+          curl -fsSL -o "$RUNNER_TEMP/ngrok.tgz" \
+            https://bin.equinox.io/c/bNyj1mQVY4c/ngrok-v3-stable-linux-arm64.tgz
+          tar -xzf "$RUNNER_TEMP/ngrok.tgz" -C assets ngrok
+          chmod +x assets/ngrok
+
+      - name: Decode the signing key (optional)
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::warning::KEYSTORE_BASE64 is not set - the APK will be debug-signed"
+            exit 0
+          fi
+          echo "$KEYSTORE_BASE64" | base64 -d > release.keystore
+          echo "KEYSTORE=release.keystore" >> "$GITHUB_ENV"
+
+      - name: Build
+        env:
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE" ]; then
+            unset KEY_ALIAS KEYSTORE_PASSWORD KEY_PASSWORD
+          fi
+          ./build.sh
+
+      - name: Verify the signature
+        run: apksigner verify --print-certs build/muse-mcp.apk
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp build/muse-mcp.apk "muse-mcp-$VERSION.apk"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "muse-mcp-$VERSION.apk" --clobber
+          else
+            gh release create "$TAG" "muse-mcp-$VERSION.apk" \
+              --target "$GITHUB_SHA" \
+              --title "Muse MCP $VERSION" \
+              --notes "APK for $TAG. Signed with the project key when KEYSTORE_BASE64 is configured, otherwise debug-signed."
+          fi
+          gh release view "$TAG" --json tagName,assets

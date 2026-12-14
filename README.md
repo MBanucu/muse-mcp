@@ -1,3 +1,5 @@
+![Main screen](docs/app-main.png) ![Setup and log](docs/app-log.png)
+
 # Muse MCP (native Android app)
 
 The Gmail-filter MCP server that used to run as `mcp-server.mjs` under Termux +
@@ -27,6 +29,17 @@ adb install --no-incremental -r build/muse-mcp.apk
 
 The APK bundles cloudflared as a compressed asset and copies it to
 `files/bin/cloudflared` on first start, so the tunnel needs nothing installed.
+
+## CI and releases
+
+- `.github/workflows/build.yml` builds the APK on every push and pull request and
+  uploads it as the `muse-mcp-apk` artifact.
+- `.github/workflows/release.yml` runs for a `v*` tag (or manually with a tag): it
+  stamps the tag into `versionName`, builds, runs `apksigner verify`, and attaches
+  `muse-mcp-<version>.apk` to that GitHub release. Configure the secrets
+  `KEYSTORE_BASE64`, `KEY_ALIAS`, `KEYSTORE_PASSWORD` and `KEY_PASSWORD` for a
+  properly signed release; without them the APK is debug-signed and the workflow
+  warns about it.
 
 ## Setup file
 
