@@ -223,7 +223,7 @@ public class MainActivity extends Activity {
         });
         box.addView(importButton);
 
-        box.addView(label("MCP token"));
+        box.addView(label("MCP token (long-press to show)"));
         tokenField = secretField();
         LinearLayout tokenRow = new LinearLayout(this);
         tokenRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -256,7 +256,7 @@ public class MainActivity extends Activity {
         tunnelBox.setPadding(0, dp(12), 0, dp(4));
         box.addView(tunnelBox);
 
-        box.addView(label("ngrok authtoken (fixed URL, from the ngrok dashboard)"));
+        box.addView(label("ngrok authtoken (fixed URL; long-press to show)"));
         ngrokTokenField = secretField();
         box.addView(ngrokTokenField);
 
@@ -264,7 +264,7 @@ public class MainActivity extends Activity {
         publicUrlField = field(false);
         box.addView(publicUrlField);
 
-        box.addView(label("Named tunnel token (optional, Cloudflare instead of ngrok)"));
+        box.addView(label("Named tunnel token (optional, Cloudflare; long-press to show)"));
         tunnelTokenField = secretField();
         box.addView(tunnelTokenField);
 
@@ -475,11 +475,25 @@ public class MainActivity extends Activity {
         return view;
     }
 
-    /** Credentials are masked so a screenshot or shoulder-surf does not leak them. */
+    /**
+     * Credentials stay masked so a screenshot or a look over the shoulder does not
+     * leak them; a long press reveals the value until the next long press.
+     */
     private EditText secretField() {
-        EditText edit = field(false);
+        final EditText edit = field(false);
         edit.setInputType(InputType.TYPE_CLASS_TEXT
                 | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        edit.setOnLongClickListener(new View.OnLongClickListener() {
+            public boolean onLongClick(View v) {
+                boolean hidden = edit.getTransformationMethod()
+                        instanceof android.text.method.PasswordTransformationMethod;
+                edit.setTransformationMethod(hidden ? null
+                        : android.text.method.PasswordTransformationMethod.getInstance());
+                edit.setSelection(edit.getText().length());
+                toast(hidden ? "Visible until long-pressed again" : "Hidden");
+                return true;
+            }
+        });
         return edit;
     }
 
