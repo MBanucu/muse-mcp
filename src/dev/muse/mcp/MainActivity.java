@@ -10,6 +10,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.text.InputType;
 import android.util.TypedValue;
+import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
 import android.widget.CheckBox;
@@ -24,9 +25,13 @@ import org.json.JSONObject;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 
-/** Setup screen: import credentials, start/stop, see the public URL and the log. */
+/**
+ * Setup screen with three tabs: Status (server state and public URL), Setup
+ * (credentials and tunnel) and Log. Everything is built in code, no resources.
+ */
 public class MainActivity extends Activity {
     private static final int REQ_IMPORT = 1;
+    private static final String[] TAB_NAMES = {"Status", "Setup", "Log"};
 
     private EditText portField;
     private EditText tokenField;
@@ -34,11 +39,16 @@ public class MainActivity extends Activity {
     private EditText ngrokTokenField;
     private EditText publicUrlField;
     private CheckBox tunnelBox;
+
     private TextView statusView;
     private TextView urlView;
     private TextView logView;
     private ScrollView logScroll;
     private Button startButton;
+
+    private final Button[] tabs = new Button[TAB_NAMES.length];
+    private final View[] pages = new View[TAB_NAMES.length];
+    private int tab;
 
     private final Handler handler = new Handler();
     private final Runnable poll = new Runnable() {
@@ -53,6 +63,8 @@ public class MainActivity extends Activity {
         super.onCreate(savedInstanceState);
         setContentView(buildUi());
         loadFields();
+        tab = savedInstanceState == null ? 0 : savedInstanceState.getInt("tab", 0);
+        selectTab(tab);
         if (getIntent() != null && getIntent().hasExtra(McpService.EXTRA_CONFIG)) {
             applyConfig(getIntent().getStringExtra(McpService.EXTRA_CONFIG));
         } else if (Config.isConfigured(this) && !State.isServerRunning()) {
@@ -67,6 +79,12 @@ public class MainActivity extends Activity {
         if (intent != null && intent.hasExtra(McpService.EXTRA_CONFIG)) {
             applyConfig(intent.getStringExtra(McpService.EXTRA_CONFIG));
         }
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        out.putInt("tab", tab);
     }
 
     private void applyConfig(String json) {
@@ -93,35 +111,59 @@ public class MainActivity extends Activity {
     }
 
     private View buildUi() {
-        int pad = dp(16);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(pad, pad, pad, pad);
 
-        TextView title = new TextView(this);
-        title.setText("Muse MCP");
-        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 22);
-        root.addView(title);
+        LinearLayout tabRow = new LinearLayout(this);
+        tabRow.setOrientation(LinearLayout.HORIZONTAL);
+        for (int i = 0; i < TAB_NAMES.length; i++) {
+            final int index = i;
+            Button button = new Button(this);
+            button.setText(TAB_NAMES[i]);
+            button.setAllCaps(false);
+            button.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) {
+                    selectTab(index);
+                }
+            });
+            tabRow.addView(button, weight());
+            tabs[i] = button;
+        }
+        root.addView(tabRow);
+
+        pages[0] = buildStatusPage();
+        pages[1] = buildSetupPage();
+        pages[2] = buildLogPage();
+        for (View page : pages) {
+            root.addView(page, new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+        }
+        return root;
+    }
+
+    private View buildStatusPage() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
 
         TextView hint = new TextView(this);
-        hint.setText("Gmail filter tools over MCP. Import the setup file once, then keep the "
-                + "service running: the public URL below is what the WhatsApp side calls.");
+        hint.setText("Gmail filter tools over MCP. Keep the service running: the URL "
+                + "below is what the WhatsApp side calls.");
         hint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        hint.setPadding(0, dp(6), 0, dp(12));
-        root.addView(hint);
+        box.addView(hint);
 
         statusView = new TextView(this);
-        statusView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-        root.addView(statusView);
+        statusView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        statusView.setPadding(0, dp(16), 0, dp(4));
+        box.addView(statusView);
 
         urlView = new TextView(this);
-        urlView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        urlView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
         urlView.setTextIsSelectable(true);
-        urlView.setPadding(0, dp(10), 0, dp(10));
-        root.addView(urlView);
+        urlView.setPadding(0, dp(4), 0, dp(16));
+        box.addView(urlView);
 
-        LinearLayout statusButtons = new LinearLayout(this);
-        statusButtons.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout buttons = new LinearLayout(this);
+        buttons.setOrientation(LinearLayout.HORIZONTAL);
         startButton = button("Start");
         startButton.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
@@ -133,7 +175,8 @@ public class MainActivity extends Activity {
                 }
             }
         });
-        statusButtons.addView(startButton, weight());
+        buttons.addView(startButton, weight());
+
         Button copy = button("Copy URL");
         copy.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
@@ -142,15 +185,33 @@ public class MainActivity extends Activity {
                     toast("No public URL yet");
                     return;
                 }
-                ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+                ClipboardManager cm = (ClipboardManager) getSystemService(
+                        Context.CLIPBOARD_SERVICE);
                 cm.setPrimaryClip(ClipData.newPlainText("MCP URL", url + "/mcp"));
                 toast("Copied " + url + "/mcp");
             }
         });
-        statusButtons.addView(copy, weight());
-        root.addView(statusButtons);
+        buttons.addView(copy, weight());
+        box.addView(buttons);
 
-        root.addView(label("Setup file (token + Google credentials)"));
+        Button setup = button("Open setup");
+        setup.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                selectTab(1);
+            }
+        });
+        LinearLayout.LayoutParams setupParams = fullWidth();
+        setupParams.topMargin = dp(12);
+        box.addView(setup, setupParams);
+
+        return wrap(box);
+    }
+
+    private View buildSetupPage() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+
+        box.addView(label("Setup file (token + Google credentials)"));
         Button importButton = button("Import setup file");
         importButton.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
@@ -160,62 +221,109 @@ public class MainActivity extends Activity {
                 startActivityForResult(intent, REQ_IMPORT);
             }
         });
-        root.addView(importButton);
+        box.addView(importButton);
 
-        root.addView(label("MCP token"));
+        box.addView(label("MCP token"));
         tokenField = secretField();
-        root.addView(tokenField);
+        box.addView(tokenField);
 
-        root.addView(label("Port"));
+        box.addView(label("Port"));
         portField = field(true);
-        root.addView(portField);
+        box.addView(portField);
 
         tunnelBox = new CheckBox(this);
         tunnelBox.setText("Public tunnel");
-        root.addView(tunnelBox);
+        tunnelBox.setPadding(0, dp(12), 0, dp(4));
+        box.addView(tunnelBox);
 
-        root.addView(label("Named tunnel token (optional, gives a stable URL)"));
-        tunnelTokenField = secretField();
-        root.addView(tunnelTokenField);
-
-        root.addView(label("ngrok authtoken (fixed URL, from the ngrok dashboard)"));
+        box.addView(label("ngrok authtoken (fixed URL, from the ngrok dashboard)"));
         ngrokTokenField = secretField();
-        root.addView(ngrokTokenField);
+        box.addView(ngrokTokenField);
 
-        root.addView(label("Public hostname (ngrok domain or named-tunnel hostname)"));
+        box.addView(label("Public hostname (ngrok domain or named-tunnel hostname)"));
         publicUrlField = field(false);
-        root.addView(publicUrlField);
+        box.addView(publicUrlField);
+
+        box.addView(label("Named tunnel token (optional, Cloudflare instead of ngrok)"));
+        tunnelTokenField = secretField();
+        box.addView(tunnelTokenField);
 
         Button save = button("Save and restart");
+        LinearLayout.LayoutParams params = fullWidth();
+        params.topMargin = dp(16);
         save.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
                 saveFields();
                 restartService();
+                selectTab(0);
             }
         });
-        root.addView(save);
+        box.addView(save, params);
 
-        root.addView(label("Log"));
+        return wrap(box);
+    }
+
+    private View buildLogPage() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+
+        Button clear = button("Clear log");
+        clear.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                State.clearLog();
+                render();
+            }
+        });
+        box.addView(clear);
+
         logView = new TextView(this);
         logView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
         logView.setTypeface(android.graphics.Typeface.MONOSPACE);
         logView.setTextIsSelectable(true);
         logScroll = new ScrollView(this);
+        logScroll.setPadding(0, dp(8), 0, 0);
         logScroll.addView(logView);
-        logScroll.setLayoutParams(new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dp(260)));
-        root.addView(logScroll);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f);
+        box.addView(logScroll, params);
 
+        return wrap(box, false);
+    }
+
+    /** Puts a padded column inside a ScrollView so short pages still scroll. */
+    private View wrap(View content) {
+        return wrap(content, true);
+    }
+
+    private View wrap(View content, boolean scrollable) {
+        int pad = dp(16);
+        if (content instanceof LinearLayout) {
+            content.setPadding(pad, pad, pad, pad);
+        }
+        if (!scrollable) {
+            return content;
+        }
         ScrollView page = new ScrollView(this);
-        page.addView(root);
+        page.addView(content);
         return page;
+    }
+
+    private void selectTab(int index) {
+        tab = index;
+        for (int i = 0; i < TAB_NAMES.length; i++) {
+            boolean active = i == index;
+            pages[i].setVisibility(active ? View.VISIBLE : View.GONE);
+            tabs[i].setTextColor(active ? 0xFFFFFFFF : 0xFF9E9E9E);
+            tabs[i].setBackgroundColor(active ? 0xFF3F51B5 : 0x00000000);
+        }
+        render();
     }
 
     private void loadFields() {
         portField.setText(String.valueOf(Config.port(this)));
         tokenField.setText(Config.token(this));
-        tunnelTokenField.setText(Config.tunnelToken(this));
         ngrokTokenField.setText(Config.ngrokToken(this));
+        tunnelTokenField.setText(Config.tunnelToken(this));
         publicUrlField.setText(Config.publicUrl(this));
         tunnelBox.setChecked(Config.tunnelEnabled(this));
     }
@@ -228,8 +336,8 @@ public class MainActivity extends Activity {
         }
         Config.setPort(this, port);
         Config.setTunnelEnabled(this, tunnelBox.isChecked());
-        Config.setTunnelToken(this, tunnelTokenField.getText().toString());
         Config.setNgrokToken(this, ngrokTokenField.getText().toString());
+        Config.setTunnelToken(this, tunnelTokenField.getText().toString());
         Config.setPublicUrl(this, publicUrlField.getText().toString());
         Config.prefs(this).edit()
                 .putString("token", tokenField.getText().toString().trim())
@@ -285,41 +393,45 @@ public class MainActivity extends Activity {
     private void render() {
         boolean running = State.isServerRunning();
         startButton.setText(running ? "Stop" : "Start");
+
         StringBuilder status = new StringBuilder();
         status.append(running
                 ? "Server: listening on port " + State.port()
                 : "Server: stopped");
         status.append('\n').append(Config.hasGmail(this)
                 ? "Gmail: configured" : "Gmail: no refresh token yet");
+        status.append('\n').append("Tunnel: ").append(tunnelText());
         if (!Config.isConfigured(this)) {
             status.append('\n').append("Import a setup file to begin");
         }
         statusView.setText(status.toString());
 
         String url = State.tunnelUrl();
-        String tunnelState = State.tunnelState();
-        if (!url.isEmpty()) {
-            urlView.setText(url + "/mcp");
-        } else if ("starting".equals(tunnelState)) {
-            urlView.setText("Tunnel: starting…");
-        } else if ("failed".equals(tunnelState) || "down".equals(tunnelState)) {
-            urlView.setText("Tunnel: " + tunnelState + " (see log)");
-        } else {
-            urlView.setText("Tunnel: off");
-        }
+        urlView.setText(url.isEmpty() ? "No public URL" : url + "/mcp");
 
         StringBuilder log = new StringBuilder();
         for (String line : State.logLines()) {
             log.append(line).append('\n');
         }
         logView.setText(log.toString());
-        // scrollTo (not fullScroll) keeps the parent page still: focus-based scrolling
+        // scrollTo (not fullScroll) keeps the page still: focus-based scrolling
         // would drag the whole screen down on every refresh.
         logScroll.post(new Runnable() {
             public void run() {
                 logScroll.scrollTo(0, logView.getBottom());
             }
         });
+    }
+
+    private String tunnelText() {
+        String state = State.tunnelState();
+        if ("up".equals(state) || "named".equals(state)) {
+            return "up";
+        }
+        if ("starting".equals(state)) {
+            return "starting…";
+        }
+        return state;
     }
 
     private TextView label(String text) {
@@ -350,13 +462,21 @@ public class MainActivity extends Activity {
     private Button button(String text) {
         Button b = new Button(this);
         b.setText(text);
+        b.setAllCaps(false);
         return b;
     }
 
+    /** Half-width slot for buttons sharing a horizontal row. */
     private LinearLayout.LayoutParams weight() {
-        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0,
+        return new LinearLayout.LayoutParams(0,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-        return p;
+    }
+
+    /** Full-width slot for buttons stacked in a column. */
+    private LinearLayout.LayoutParams fullWidth() {
+        return new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
     }
 
     private int dp(int value) {

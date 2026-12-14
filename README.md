@@ -1,4 +1,4 @@
-![Main screen](docs/app-main.png) ![Setup and log](docs/app-log.png)
+![Status](docs/app-main.png) ![Setup](docs/app-setup.png) ![Log](docs/app-log.png)
 
 # Muse MCP (native Android app)
 
@@ -14,6 +14,16 @@ Cloudflare/serveo, now an Android app (`dev.muse.mcp`). The app owns both parts:
 
 No Node, no Termux, no Gradle. Build tools are the plain Android ones
 (`aapt`, `javac`, `d8`, `zipalign`, `apksigner`) plus an `android.jar`.
+
+## Screens
+
+The app is three tabs so no page is crowded:
+
+- **Status** — whether the server is running, Gmail state, tunnel state, the
+  public endpoint (`<url>/mcp`) with *Copy URL*, and Start/Stop.
+- **Setup** — import a setup file, MCP token, port, tunnel switch and the tunnel
+  fields, then *Save and restart*.
+- **Log** — the service log, full height, with *Clear log*.
 
 ## Build and install
 
