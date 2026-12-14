@@ -41,9 +41,27 @@ jobs:
       - name: Put the tag in the manifest
         run: |
           VERSION="${TAG#v}"
+          if ! [[ "$VERSION" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
+            echo "::error::tag $TAG is not v<major>.<minor>.<patch>" >&2
+            exit 1
+          fi
+          MAJOR=$((10#${BASH_REMATCH[1]}))
+          MINOR=$((10#${BASH_REMATCH[2]}))
+          PATCH=$((10#${BASH_REMATCH[3]}))
+          if [ "$MINOR" -gt 99 ] || [ "$PATCH" -gt 99 ]; then
+            echo "::error::minor and patch must be below 100 in $TAG" >&2
+            exit 1
+          fi
+          # Android only compares versionCode, and 1.0.0/1.1.0 both carried 1, so
+          # an update looked neither newer nor older. major*10000+minor*100+patch
+          # makes each release sort above the previous one.
+          CODE=$((MAJOR * 10000 + MINOR * 100 + PATCH))
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "VERSION_CODE=$CODE" >> "$GITHUB_ENV"
+          echo "versionCode $CODE from $TAG"
           sed -i -E "s/android:versionName=\"[^\"]*\"/android:versionName=\"$VERSION\"/" AndroidManifest.xml
-          grep -o 'android:versionName="[^"]*"' AndroidManifest.xml
+          sed -i -E "s/android:versionCode=\"[^\"]*\"/android:versionCode=\"$CODE\"/" AndroidManifest.xml
+          grep -oE 'android:version(Name|Code)="[^"]*"' AndroidManifest.xml
 
       - name: Fetch the ngrok binary for the APK
         run: |

@@ -47,11 +47,15 @@ The APK bundles cloudflared as a compressed asset and copies it to
 - `.github/workflows/build.yml` builds the APK on every push and pull request and
   uploads it as the `muse-mcp-apk` artifact.
 - `.github/workflows/release.yml` runs for a `v*` tag (or manually with a tag): it
-  stamps the tag into `versionName`, builds, runs `apksigner verify`, and attaches
-  `muse-mcp-<version>.apk` to that GitHub release. Configure the secrets
-  `KEYSTORE_BASE64`, `KEY_ALIAS`, `KEYSTORE_PASSWORD` and `KEY_PASSWORD` for a
-  properly signed release; without them the APK is debug-signed and the workflow
-  warns about it.
+  stamps `versionName` and `versionCode` from the tag, builds, runs
+  `apksigner verify`, and attaches `muse-mcp-<version>.apk` to that GitHub
+  release. Tags must look like `v1.2.3` (minor and patch below 100); the version
+  code is `major*10000 + minor*100 + patch`, so `v1.2.3` is `10203` and every
+  release sorts above the previous one. Configure the secrets `KEYSTORE_BASE64`,
+  `KEY_ALIAS`, `KEYSTORE_PASSWORD` and `KEY_PASSWORD` for a properly signed
+  release; without them the APK is debug-signed and the workflow warns about it.
+  Branch builds keep the manifest's own version, so a local APK installed over a
+  release needs `adb install -r -d` (older version code).
 
 ## Signing
 
