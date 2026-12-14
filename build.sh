@@ -7,8 +7,10 @@ cd "$(dirname "$0")"
 SDK_JAR="${ANDROID_JAR:-$HOME/android-sdk/platforms/android-34/android.jar}"
 OUT=build
 APK="$OUT/muse-mcp.apk"
-KS=debug.keystore
-KS_ALIAS=muse-mcp
+KS="${KEYSTORE:-debug.keystore}"
+KS_ALIAS="${KEY_ALIAS:-muse-mcp}"
+KS_PASS="${KEYSTORE_PASSWORD:-android}"
+KEY_PASS="${KEY_PASSWORD:-android}"
 
 for tool in aapt javac d8 zipalign apksigner keytool; do
     command -v "$tool" >/dev/null 2>&1 || {
@@ -20,10 +22,13 @@ done
     echo "missing $SDK_JAR - put an android.jar there or set ANDROID_JAR" >&2
     exit 1
 }
-[ -f assets/cloudflared ] || {
-    echo "missing assets/cloudflared - copy the tunnel binary there" >&2
-    exit 1
-}
+# The tunnel binaries are optional: a build without them still serves on the LAN
+# and localhost, it just cannot open a public URL.
+for asset in cloudflared ngrok; do
+    [ -f "assets/$asset" ] || {
+        echo "warning: assets/$asset missing - the APK will not bundle $asset" >&2
+    }
+done
 
 rm -rf "$OUT"
 mkdir -p "$OUT/gen" "$OUT/classes" "$OUT/dex"
@@ -49,11 +54,11 @@ cp "$OUT/dex/classes.dex" "$OUT/classes.dex"
 ( cd "$OUT" && aapt add app-unsigned.apk classes.dex >/dev/null )
 zipalign -f 4 "$OUT/app-unsigned.apk" "$APK"
 if [ ! -f "$KS" ]; then
-    keytool -genkeypair -keystore "$KS" -storepass android -keypass android \
+    keytool -genkeypair -keystore "$KS" -storepass "$KS_PASS" -keypass "$KEY_PASS" \
         -alias "$KS_ALIAS" -keyalg RSA -keysize 2048 -validity 10000 \
         -dname "CN=Muse MCP" >/dev/null 2>&1
 fi
 apksigner sign --ks "$KS" --ks-key-alias "$KS_ALIAS" \
-    --ks-pass pass:android --key-pass pass:android "$APK"
+    --ks-pass "pass:$KS_PASS" --key-pass "pass:$KEY_PASS" "$APK"
 
 echo "built $APK ($(du -h "$APK" | cut -f1))"

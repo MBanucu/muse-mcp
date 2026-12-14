@@ -163,7 +163,7 @@ public class MainActivity extends Activity {
         root.addView(importButton);
 
         root.addView(label("MCP token"));
-        tokenField = field(false);
+        tokenField = secretField();
         root.addView(tokenField);
 
         root.addView(label("Port"));
@@ -171,15 +171,15 @@ public class MainActivity extends Activity {
         root.addView(portField);
 
         tunnelBox = new CheckBox(this);
-        tunnelBox.setText("Public tunnel (cloudflared)");
+        tunnelBox.setText("Public tunnel");
         root.addView(tunnelBox);
 
         root.addView(label("Named tunnel token (optional, gives a stable URL)"));
-        tunnelTokenField = field(false);
+        tunnelTokenField = secretField();
         root.addView(tunnelTokenField);
 
         root.addView(label("ngrok authtoken (fixed URL, from the ngrok dashboard)"));
-        ngrokTokenField = field(false);
+        ngrokTokenField = secretField();
         root.addView(ngrokTokenField);
 
         root.addView(label("Public hostname (ngrok domain or named-tunnel hostname)"));
@@ -313,9 +313,11 @@ public class MainActivity extends Activity {
             log.append(line).append('\n');
         }
         logView.setText(log.toString());
+        // scrollTo (not fullScroll) keeps the parent page still: focus-based scrolling
+        // would drag the whole screen down on every refresh.
         logScroll.post(new Runnable() {
             public void run() {
-                logScroll.fullScroll(View.FOCUS_DOWN);
+                logScroll.scrollTo(0, logView.getBottom());
             }
         });
     }
@@ -326,6 +328,14 @@ public class MainActivity extends Activity {
         view.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         view.setPadding(0, dp(12), 0, dp(4));
         return view;
+    }
+
+    /** Credentials are masked so a screenshot or shoulder-surf does not leak them. */
+    private EditText secretField() {
+        EditText edit = field(false);
+        edit.setInputType(InputType.TYPE_CLASS_TEXT
+                | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        return edit;
     }
 
     private EditText field(boolean numeric) {

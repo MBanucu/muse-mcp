@@ -31,9 +31,13 @@ final class Tunnel {
             "https://[a-z0-9-]+\\.trycloudflare\\.com");
     private static final String NGROK_API = "http://127.0.0.1:4040/api/tunnels";
 
+    private static final int MAX_ATTEMPTS = 3;
+
     private final McpService service;
     private Process process;
     private volatile boolean running;
+    private volatile boolean stopping;
+    private int attempts;
 
     Tunnel(McpService service) {
         this.service = service;
@@ -43,6 +47,9 @@ final class Tunnel {
         if (process != null) {
             return;
         }
+        // A previous instance may still hold the static endpoint (or the port), which
+        // makes ngrok refuse to start. Kill our own leftovers first.
+        killStaleProcesses();
         if (!Config.ngrokToken(service).isEmpty()) {
             startNgrok(port);
         } else {
@@ -224,12 +231,74 @@ final class Tunnel {
         }
         if (running) {
             running = false;
+            process = null;
             State.setTunnel("down", "");
             State.log("tunnel: exited");
+            if (!stopping && attempts < MAX_ATTEMPTS) {
+                attempts++;
+                State.log("tunnel: retrying in 3s (" + attempts + "/" + MAX_ATTEMPTS + ")");
+                sleep(3000);
+                if (!stopping && Config.tunnelEnabled(service)) {
+                    start(Config.port(service));
+                }
+            }
         }
     }
 
+    /**
+     * Tunnel binaries run as children of this app; after a crash or reinstall they
+     * can outlive it and keep the endpoint busy, so sweep /proc for them.
+     */
+    private void killStaleProcesses() {
+        String needle = new File(service.getFilesDir(), "bin").getAbsolutePath();
+        File[] entries = new File("/proc").listFiles();
+        if (entries == null) {
+            return;
+        }
+        for (File entry : entries) {
+            String name = entry.getName();
+            if (!name.matches("[0-9]+")) {
+                continue;
+            }
+            int pid = Integer.parseInt(name);
+            if (pid == android.os.Process.myPid()) {
+                continue;
+            }
+            String cmdline = readCmdline(pid);
+            if (cmdline != null && cmdline.contains(needle)) {
+                State.log("tunnel: stopping stale process " + pid);
+                try {
+                    new ProcessBuilder("kill", "-9", String.valueOf(pid))
+                            .start().waitFor();
+                    sleep(500);
+                } catch (Exception ignored) {
+                }
+            }
+        }
+    }
+
+    private static String readCmdline(int pid) {
+        try {
+            byte[] bytes = readAll(new java.io.FileInputStream("/proc/" + pid + "/cmdline"));
+            return new String(bytes, "UTF-8").replace('\0', ' ').trim();
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private static byte[] readAll(InputStream in) throws Exception {
+        ByteArrayOutputStream buf = new ByteArrayOutputStream();
+        byte[] chunk = new byte[4096];
+        int n;
+        while ((n = in.read(chunk)) > 0) {
+            buf.write(chunk, 0, n);
+        }
+        in.close();
+        return buf.toByteArray();
+    }
+
     void stop() {
+        stopping = true;
         running = false;
         if (process != null) {
             process.destroy();
@@ -237,6 +306,8 @@ final class Tunnel {
         }
         State.setTunnel("off", "");
     }
+
+
 
     private static void sleep(long ms) {
         try {
