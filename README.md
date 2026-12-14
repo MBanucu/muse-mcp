@@ -41,6 +41,18 @@ The APK bundles cloudflared as a compressed asset and copies it to
   properly signed release; without them the APK is debug-signed and the workflow
   warns about it.
 
+## Signing
+
+Both workflows sign with the repository secrets `KEYSTORE_BASE64`, `KEY_ALIAS`,
+`KEYSTORE_PASSWORD` and `KEY_PASSWORD`, which hold the same key the installed
+app was first signed with. Artifacts and releases therefore upgrade an installed
+copy in place (`adb install -r`, no uninstall, setup preserved). Without those
+secrets each run falls back to a throwaway debug key and prints a warning; such
+an APK cannot replace an installed one.
+
+Keep a backup of that keystore: if it is lost, no future build can update the app
+in place again.
+
 ## Setup file
 
 One JSON file replaces `.secrets/desktop.json`, `.secrets/tokens.json` and
